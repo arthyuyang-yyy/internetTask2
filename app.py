@@ -93,11 +93,6 @@ else:
     for notice in notices:
         published = notice["published_at"] or "日期未识别"
         st.markdown(
-            f"""
-            <div class="notice-card">
-              <div class="notice-title"><a href="{notice['url']}" target="_blank">{notice['title']}</a></div>
-              <div class="notice-meta">{published}　·　{notice['category']}</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
+            f"**{notice['title']}**  \n{published}　·　{notice['category']}"
         )
+        st.link_button("打开学校官网原文", notice["url"])
