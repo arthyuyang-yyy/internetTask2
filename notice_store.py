@@ -33,11 +33,15 @@ def init_db() -> None:
         )
 
 
-def save_notices(notices: list[dict]) -> int:
+def save_notices(notices: list[dict]) -> tuple[int, int]:
     if not notices:
-        return 0
+        return 0, 0
     with _connect() as connection:
-        before = connection.total_changes
+        existing_urls = {
+            row[0] for row in connection.execute("SELECT url FROM notices").fetchall()
+        }
+        inserted = sum(notice["url"] not in existing_urls for notice in notices)
+        updated = len(notices) - inserted
         connection.executemany(
             """
             INSERT INTO notices (title, url, published_at, category)
@@ -49,7 +53,7 @@ def save_notices(notices: list[dict]) -> int:
             """,
             notices,
         )
-        return connection.total_changes - before
+        return inserted, updated
 
 
 def stats() -> tuple[int, str | None, list[str]]:
@@ -65,6 +69,30 @@ def stats() -> tuple[int, str | None, list[str]]:
             ).fetchall()
         ]
     return total, latest_date, categories
+
+
+def category_stats() -> dict[str, int]:
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT category, COUNT(*) FROM notices GROUP BY category ORDER BY COUNT(*) DESC"
+        ).fetchall()
+    return {row[0]: row[1] for row in rows}
+
+
+def monthly_stats(limit: int = 12) -> dict[str, int]:
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT substr(published_at, 1, 7) AS month, COUNT(*) AS total
+            FROM notices
+            WHERE published_at IS NOT NULL AND length(published_at) >= 7
+            GROUP BY month
+            ORDER BY month DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    return {row[0]: row[1] for row in reversed(rows)}
 
 
 def list_notices(
